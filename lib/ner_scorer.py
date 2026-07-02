@@ -17,9 +17,34 @@ def score_document(predictions: Sequence[dict], gold: Sequence[dict]) -> Tuple[i
     equal (string equality on both fields). Each gold entity matches at most
     one prediction; each prediction matches at most one gold entity.
     """
-    # TODO: implement per the methodology. Use string equality, not normalized
-    # comparison -- the M6 NER pipeline already trims entity text.
-    raise NotImplementedError
+    tp = 0
+    fp = 0
+    fn = 0
+
+    # Track which gold entities have been matched to avoid double-counting.
+    matched_gold_indices = set()
+
+    for pred in predictions:
+        match_found = False
+        for i, gold_entity in enumerate(gold):
+            if i in matched_gold_indices:
+                continue  # This gold entity has already been matched.
+
+            if (
+                pred.get("entity_text") == gold_entity.get("entity_text")
+                and pred.get("entity_label") == gold_entity.get("entity_label")
+            ):
+                tp += 1
+                matched_gold_indices.add(i)
+                match_found = True
+                break
+
+        if not match_found:
+            fp += 1
+
+    fn = len(gold) - len(matched_gold_indices)
+
+    return tp, fp, fn
 
 
 def compute_micro_f1(
@@ -34,5 +59,18 @@ def compute_micro_f1(
       - If TP + FN == 0, recall is 0.0.
       - If both numerators are 0, F1 is 0.0 (not NaN).
     """
-    # TODO: implement per the methodology.
-    raise NotImplementedError
+    total_tp = 0
+    total_fp = 0
+    total_fn = 0
+
+    for doc_id in gold_by_doc:
+        tp, fp, fn = score_document(predictions_by_doc.get(doc_id, []), gold_by_doc[doc_id])
+        total_tp += tp
+        total_fp += fp
+        total_fn += fn
+
+    precision = total_tp / (total_tp + total_fp) if (total_tp + total_fp) > 0 else 0.0
+    recall = total_tp / (total_tp + total_fn) if (total_tp + total_fn) > 0 else 0.0
+    f1 = 2 * (precision * recall) / (precision + recall) if (precision + recall) > 0 else 0.0
+
+    return precision, recall, f1        
